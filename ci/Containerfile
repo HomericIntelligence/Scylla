@@ -58,6 +58,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 # Install build dependencies + git (required by pre-commit hooks)
 # apt-get upgrade picks up any security patches released after the base image was pinned
+# libatomic1 is required by the Node binary that pre-commit's nodeenv installs
+# for the markdownlint-cli2 hook (the runtime stage installs it too).
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     git \
     curl \
@@ -66,6 +68,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     g++ \
     build-essential \
     bats \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv (pinned 0.11.21 — keep in sync with astral-sh/setup-uv in
