@@ -28,20 +28,16 @@
 name: Required Checks
 
 on:
-  # merge_group is intentionally absent: the merge queue runs the fast
-  # merge-queue-smoke.yml workflow instead (single merge-queue-smoke job,
-  # <5 min). Re-running all 16 jobs here per queue entry starved the runner
-  # pool and pushed queue merges to 70-90 min.
   pull_request:
   push:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
 
-# One run per branch at a time; cancel any in-progress run when a new commit
-# arrives. The group includes ${{ github.workflow }} so it cannot collide with
-# any other workflow's concurrency group (the bug that cancelled the old
-# workflow_call bridge).
+# Cancel superseded commits for one PR, while keeping pull-request and
+# synthetic merge-group validations in separate event-scoped groups.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -403,6 +399,40 @@ jobs:
           /tmp/scylla-install-venv/bin/scylla --help
           /tmp/scylla-install-venv/bin/python -c "import scylla; print('scylla', getattr(scylla, '__version__', 'imported'))"
 
+  # ── 6d. release ────────────────────────────────────────────────────────────
+  # Canonical 8-category `release` context. Dry-run validation of the release
+  # pipeline: asserts release.yml keeps publishing tag-gated with OIDC Trusted
+  # Publishing and a SHA-pinned publish action, and that the built sdist+wheel
+  # carry exactly the pyproject.toml version. NEVER publishes — real
+  # publishing stays tag-only in release.yml.
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [build]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9  # v9.0.0
+        with:
+          enable-cache: true
+
+      - name: Install locked project environment
+        run: uv sync --all-groups --all-extras --locked
+
+      - name: Download built distributions
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: python-package
+          path: dist/
+
+      - name: Validate release pipeline (dry-run, no publish)
+        run: uv run python scripts/check_release_pipeline.py --dist-dir dist/ --verbose
+
+      - name: Dry-run version bump script (workflow_dispatch path)
+        run: uv run python scripts/bump_version.py patch --dry-run
+
   # ── 7. schema-validation ───────────────────────────────────────────────────
   schema-validation:
     name: schema-validation
@@ -525,3 +555,32 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Run symlink check
         run: bash scripts/check-symlinks.sh
+
+  # ── 13. release (canonical dry-run) ─────────────────────────────────────
+  # Canonical `release` context per the 8-category naming scheme (#2027).
+  # Validates release-pipeline well-formedness on every PR/push WITHOUT
+  # publishing — real publishing stays tag-only in release.yml.
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Validate release workflow schema
+        run: |
+          pip install check-jsonschema
+          check-jsonschema \
+            --schemafile https://json.schemastore.org/github-workflow \
+            .github/workflows/release.yml
+      - name: Validate package version consistency
+        run: |
+          python3 - <<'PYEOF'
+          import tomllib
+          from pathlib import Path
+          py = tomllib.loads(Path("pyproject.toml").read_text())
+          version = py["project"]["version"]
+          assert version.count(".") >= 2, f"malformed version: {version}"
+          print(f"OK: pyproject version {version}")
+          PYEOF
