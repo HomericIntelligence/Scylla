@@ -11,10 +11,10 @@
 # Stage 1: Builder - Install Python packages with build dependencies
 # ============================================================================
 # Pinned to SHA256 digest for reproducibility - prevents drift from upstream updates
-# Python 3.12 aligns with pyproject.toml classifiers (3.10-3.13); requires-python = ">=3.10"
-# NOTE: ci/Containerfile pins a different SHA256 for the same python:3.12-slim tag.
-# Both intentionally kept separate; if you update either digest, update both files together.
-FROM python:3.12-slim@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c AS builder
+# Python 3.13 aligns with pyproject.toml classifiers (3.13); requires-python = ">=3.13,<3.14"
+# NOTE: ci/Containerfile pins the same digest for python:3.13-slim.
+# If you update either digest, update both files together (see .github/workflows/digest-check.yml).
+FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS builder
 
 # Set build environment variables
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -32,7 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Pinned to match pyproject.toml [build-system].requires — see #1141
 # Audit (#1209): all static pip installs are pinned; dynamic Layer 2 install
 # (from pyproject.toml via tomllib) is intentionally version-spec controlled there.
-RUN pip install --no-cache-dir "hatchling==1.29.0"
+RUN pip install --no-cache-dir "hatchling==1.31.0"
 
 # Layer 2: Dependencies (invalidated only when pyproject.toml changes or EXTRAS changes)
 # Copy only pyproject.toml first so dependency installs are cached separately
@@ -100,8 +100,8 @@ FROM node:20-slim@sha256:1e85773c98c31d4fe5b545e4cb17379e617b348832fb3738b22a08f
 # Stage 2: Runtime - Minimal production image
 # ============================================================================
 # Pinned to SHA256 digest for reproducibility - prevents drift from upstream updates
-# Python 3.12 aligns with pyproject.toml classifiers (3.10-3.13); requires-python = ">=3.10"
-FROM python:3.12-slim@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c
+# Python 3.13 aligns with pyproject.toml classifiers (3.13); requires-python = ">=3.13,<3.14"
+FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a
 
 # Set labels for image metadata
 LABEL org.opencontainers.image.title="scylla-runner"
@@ -110,7 +110,7 @@ LABEL org.opencontainers.image.vendor="Scylla"
 LABEL org.opencontainers.image.version="latest"
 
 # Copy Python packages from builder stage to global location
-COPY --from=builder /root/.local/lib/python3.12/site-packages /usr/local/lib/python3.12/site-packages
+COPY --from=builder /root/.local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages
 COPY --from=builder /root/.local/bin /usr/local/bin
 
 # Set environment variables
@@ -148,6 +148,12 @@ RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 #   CVE-2025-64756 (glob command injection)
 #   CVE-2026-26996/27903/27904 (minimatch DoS)
 #   CVE-2026-23745/23950/24842/26960/29786/31802 (tar path traversal/overwrite)
+#   CVE-2026-55607 (claude-code git directory confusion; fixed 2.1.163)
+#   CVE-2026-59873/59874 (tar DoS; fixed 7.5.19)
+#   CVE-2026-73566 (tar DoS via crafted long-path archive; fixed 7.5.21 —
+#   this is why the pin moved to 7.5.22, and it also supersedes the
+#   59873/59874 fix above)
+#   CVE-2026-13149 (brace-expansion ReDoS; fixed 2.1.2)
 #   CVE-2026-48815 (sigstore certificate verification bypass — npm bundled copy
 #   only; sigstore is pinned to 4.x because 5.x requires Node >= 22)
 #
@@ -156,21 +162,21 @@ RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # documented in docs/dev/dockerfile-npm-cve-patches.md. Run
 # `scripts/check_dockerfile_npm_patches.sh` to print currently-pinned versions
 # and check them against the npm registry for newer fix releases.
-RUN npm install -g @anthropic-ai/claude-code@2.1.91 \
+RUN npm install -g @anthropic-ai/claude-code@2.1.163 \
     # Patch claude-code's transitive deps
     && cd /usr/local/lib/node_modules/@anthropic-ai/claude-code \
-    && npm install cross-spawn@7.0.6 glob@11.1.0 minimatch@10.2.5 tar@7.5.13 --save \
+    && npm install cross-spawn@7.0.6 glob@11.1.0 minimatch@10.2.5 tar@7.5.22 brace-expansion@2.1.2 --save \
     # Patch npm's own bundled copies — npm install inside npm's tree is unreliable,
     # so we install fixed versions globally then copy them over the vulnerable copies.
     # sigstore is npm-bundled only (not a claude-code dep), hence absent from the
     # --save line above; the global install nests its own @sigstore/* deps, which
     # the copy carries along so module resolution stays self-contained.
-    && npm install -g tar@7.5.13 cross-spawn@7.0.6 glob@11.1.0 minimatch@10.2.5 sigstore@4.1.1 \
-    && for pkg in tar cross-spawn glob minimatch sigstore; do \
+    && npm install -g tar@7.5.22 cross-spawn@7.0.6 glob@11.1.0 minimatch@10.2.5 brace-expansion@2.1.2 sigstore@4.1.1 \
+    && for pkg in tar cross-spawn glob minimatch brace-expansion sigstore; do \
          rm -rf /usr/local/lib/node_modules/npm/node_modules/$pkg \
          && cp -r /usr/local/lib/node_modules/$pkg /usr/local/lib/node_modules/npm/node_modules/$pkg; \
        done \
-    && npm uninstall -g tar cross-spawn glob minimatch sigstore \
+    && npm uninstall -g tar cross-spawn glob minimatch brace-expansion sigstore \
     # Purge npm cache — contains auth tokens from registry handshake
     && npm cache clean --force \
     && rm -rf /root/.npm /home/scylla/.npm /tmp/npm-*

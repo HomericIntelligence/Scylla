@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.29.0,<2"]
+requires = ["hatchling>=1.31.0,<2"]
 build-backend = "hatchling.build"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "AI agent testing and optimization framework"
 readme = "README.md"
 license = {text = "BSD 3-Clause"}
-requires-python = ">=3.10"
+requires-python = ">=3.13,<3.14"
 authors = [
     { name = "Micah Villmow <research@villmow.us>" },
 ]
@@ -21,12 +21,13 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 keywords = ["ai", "agents", "benchmarking", "evaluation", "testing"]
 dependencies = [
-    "click>=8.0,<9",
-    "homericintelligence-hephaestus>=0.9.9,<1",
+    "click>=8.4.2,<9",
+    "homericintelligence-hephaestus>=0.9.9,<0.10",
     "httpx>=0.28.1,<1",
     # jsonschema is a runtime dependency: scylla.config.loader (imported by the
     # scylla CLI entry point at startup) does `import jsonschema` unconditionally.
@@ -40,21 +41,21 @@ dev = [
     "pytest>=9.1.1,<10",
     "pytest-asyncio>=1.4.0,<2",
     "pytest-cov>=7.1.0,<8",
-    "pre-commit>=4.6.0,<5",
-    "ruff>=0.15.22,<1",
+    "pre-commit>=4.6.1,<5",
+    "ruff>=0.16.1,<1",
     "defusedxml>=0.7.1,<1",
 ]
 nats = [
     "nats-py>=2.15.0,<3",
 ]
 analysis = [
-    "matplotlib>=3.10.9,<4",
+    "matplotlib>=3.11.1,<4",
     # Cap below 2.5: numpy 2.5's type stubs use `type X =` (PEP 695) syntax that
     # mypy rejects under target-version py310. 2.4.x stubs are compatible and
     # match the last-known-good pixi resolution. Revisit when mypy handles PEP
     # 695 stubs at older targets or requires-python is bumped.
-    "numpy>=2.2.6,<2.5",
-    "pandas>=2.3.3,<3",
+    "numpy>=2.5.1,<2.6",
+    "pandas>=3.0.5,<4",
     "seaborn>=0.13.2,<1",
     "scipy>=1.15.3,<2",
     "altair>=6.2.2,<7",
@@ -82,25 +83,25 @@ dev = [
     "pytest-asyncio>=1.4.0,<2",
     "pytest-cov>=7.1.0,<8",
     "pytest-timeout>=2.0,<3",
-    "pytest-rerunfailures>=14.0,<15",
+    "pytest-rerunfailures>=16.4,<17",
     "pytest-watch>=4.2,<5",
-    "pre-commit>=4.6.0,<5",
-    "ruff>=0.15.22,<1",
-    "mypy>=1.8.0,<2",
+    "pre-commit>=4.6.1,<5",
+    "ruff>=0.16.1,<1",
+    "mypy>=2.3.0,<3",
     "yamllint>=1.35.0,<2",
     "defusedxml>=0.7.1,<1",
-    "pip-audit>=2.7,<3",
-    "bandit[toml]>=1.7.5,<2",
+    "pip-audit>=2.10.1,<3",
+    "bandit[toml]>=1.9.4,<2",
     "import-linter>=2.0,<3",
     "check-jsonschema>=0.29,<1",
     "build>=1.5.0,<2",
-    "twine>=5.0,<7",
+    "twine>=7.0.0,<8",
     "bump2version>=1.0.1,<2",
-    "types-pyyaml>=6.0.12.20250915,<7",
+    "types-pyyaml>=6.0.12.20260724,<7",
     "types-jsonschema>=4.26.0.20260202,<5",
     # Build backend importable in-env so tests/unit/config/test_wheel_contents.py
     # (empty-wheel regression guard) can build real artifacts under `uv run`.
-    "hatchling>=1.29.0,<2",
+    "hatchling>=1.31.0,<2",
 ]
 
 [project.urls]
