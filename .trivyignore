@@ -163,6 +163,19 @@ CVE-2026-78667
 CVE-2026-78669
 CVE-2026-97031
 
+# Added 2026-12-16: gitleaks v8.30.1 release binary is built with Go 1.24.11;
+# the crypto/x509 and net/http stdlib fixes land in Go 1.26.12 / 1.27.5 and
+# there is still no newer gitleaks release (latest is v8.30.1, published
+# 2026-03-21). gitleaks only secret-scans trusted repository content in CI and
+# never handles untrusted HTTP/proxy or hostname input, so these stdlib paths
+# are unreachable from our usage.
+# Expires: 2027-03-31 | Reviewer: mvillmow | Category: ci-image-tooling (gitleaks Go stdlib)
+CVE-2026-97044
+CVE-2026-97047
+CVE-2026-97048
+CVE-2026-97049
+CVE-2026-97053
+
 # Added 2026-12-16: tar 7.5.24 in npm/pacote (npm 10.9.9 and latest npm
 # 12.2.3 both pin tar ^7.5.22; pacote 21/22 require tar 7's stream API and
 # tar 8.x is a breaking rewrite that fails with "this.dest.on is not a
