@@ -188,6 +188,12 @@ RUN groupadd -r ci && useradd -r -g ci -u 1000 -m -s /bin/bash ci
 
 # Preserve the cache's absolute path and give the final runtime user ownership.
 COPY --from=builder --chown=ci:ci /opt/pre-commit-cache /opt/pre-commit-cache
+# pip ships a CycloneDX SBOM (pip/_vendor/bom.cdx.json) listing setuptools
+# 70.3.0 even though it only vendors pkg_resources (no setuptools PackageIndex
+# code). Trivy trusts that third-party SBOM over installed metadata, so drop
+# the non-runtime SBOM from every pip copy in the image.
+RUN rm -f /opt/scylla-venv/lib/python3.13/site-packages/pip/_vendor/bom.cdx.json \
+          /opt/pre-commit-cache/*/py_env-*/lib/python*/site-packages/pip/_vendor/bom.cdx.json
 COPY --chown=ci:ci ci/patch_precommit_node_tar.py /tmp/patch_precommit_node_tar.py
 
 # The baked venv was built with --no-install-project; at runtime `uv run`

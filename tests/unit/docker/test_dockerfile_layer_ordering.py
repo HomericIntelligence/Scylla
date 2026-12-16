@@ -296,7 +296,7 @@ class TestRuntimeStageOrdering:
         """Runtime apt-get install must precede the Node.js multi-stage copy.
 
         The runtime apt layer installs git and ca-certificates.  Node.js is
-        then copied from the pinned node:20-slim stage (multi-stage build),
+        then copied from the pinned node:22-slim stage (multi-stage build),
         avoiding the NodeSource curl|bash pattern.
 
         Note: the RUN apt-get instruction is multi-line; git appears on the

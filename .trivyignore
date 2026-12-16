@@ -162,3 +162,31 @@ CVE-2026-111943
 CVE-2026-78667
 CVE-2026-78669
 CVE-2026-97031
+
+# Added 2026-12-16: tar 7.5.24 in npm/pacote (npm 10.9.9 and latest npm
+# 12.2.3 both pin tar ^7.5.22; pacote 21/22 require tar 7's stream API and
+# tar 8.x is a breaking rewrite that fails with "this.dest.on is not a
+# function"). npm/pacote only extract trusted npm registry tarballs in this
+# CI image; no untrusted archive input. Revisit when npm/pacote adopt tar 8.
+# Expires: 2027-03-31 | Reviewer: mvillmow | Category: ci-image-tooling (npm pacote tar)
+CVE-2026-140118
+CVE-2026-140119
+CVE-2026-140229
+CVE-2026-140230
+CVE-2026-140231
+CVE-2026-140234
+CVE-2026-140235
+CVE-2026-140236
+CVE-2026-140238
+CVE-2026-140239
+CVE-2026-140240
+CVE-2026-140241
+CVE-2026-140244
+CVE-2026-140245
+CVE-2026-140246
+CVE-2026-140247
+CVE-2026-140248
+CVE-2026-140249
+CVE-2026-140250
+CVE-2026-140251
+CVE-2026-140252
