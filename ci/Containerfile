@@ -39,7 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 # ============================================================================
 # NOTE: docker/Dockerfile pins the same digest for python:3.13-slim.
 # If you update either digest, update both files together (see .github/workflows/digest-check.yml).
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS builder
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PIP_NO_CACHE_DIR=1 \
@@ -98,31 +98,32 @@ RUN uv sync --all-groups --all-extras --locked --no-install-project
 # Hooks that use 'language: system' (uv run ...) just need uv + the venv available.
 # pre-commit install-hooks requires a git repo, so we init a temporary one.
 # markdownlint's nodeenv bundles npm, whose own tar dependency is not controlled
-# by uv.lock or .pre-commit-config.yaml. Patch that bundled copy to the first
-# version beyond the CVE-2026-73566 fix floor, using the npm registry tarball's
-# published integrity digest. Keep this in the hook-install RUN so no image
-# layer retains the vulnerable tar@7.5.19 tree.
+# by uv.lock or .pre-commit-config.yaml. Patch that bundled copy to the current
+# fixed release (tar 8.x; the pinned Node runtime is 26.15.0, satisfying
+# engines.node >=22), using the npm registry tarball's published integrity
+# digest. Keep this in the hook-install RUN so no image layer retains the
+# vulnerable bundled tar tree.
 COPY ci/patch_precommit_node_tar.py /tmp/patch_precommit_node_tar.py
 RUN git init . && \
     uv run pre-commit install-hooks && \
     curl -fsSL --retry 5 --retry-all-errors \
-        https://registry.npmjs.org/tar/-/tar-7.5.22.tgz \
-        -o /tmp/tar-7.5.22.tgz && \
-    echo "3053bf433bed00e9896e484e6824ef6c670537d2fd6fe26e9c8b03c1a2a58d239d70b31e6b7349d64f54b33feb8dd7d25d3ab875fcdf792ed6e29e1838000778  /tmp/tar-7.5.22.tgz" \
+        https://registry.npmjs.org/tar/-/tar-8.1.9.tgz \
+        -o /tmp/tar-8.1.9.tgz && \
+    echo "3e5cacb396e85584718f3e8c24a5ac12f5dd0ac207a8885e63f13f66a6cd21bb0f861d08048bdfba69d21f38de653ded355de4e7edfbf98479b06a058bd64806  /tmp/tar-8.1.9.tgz" \
         | sha512sum --check && \
     mkdir /tmp/node-tar-package && \
-    tar xzf /tmp/tar-7.5.22.tgz -C /tmp/node-tar-package --strip-components=1 && \
+    tar xzf /tmp/tar-8.1.9.tgz -C /tmp/node-tar-package --strip-components=1 && \
     python3 /tmp/patch_precommit_node_tar.py patch \
         --cache-root "$PRE_COMMIT_HOME" \
         --source /tmp/node-tar-package \
-        --expected-version 7.5.22 && \
+        --expected-version 8.1.9 && \
     rm -rf .git /tmp/node-tar-package /tmp/patch_precommit_node_tar.py \
-        /tmp/tar-7.5.22.tgz
+        /tmp/tar-8.1.9.tgz
 
 # ============================================================================
 # Stage 2: Runtime — minimal image without build tools
 # ============================================================================
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 LABEL org.opencontainers.image.title="scylla-ci"
 LABEL org.opencontainers.image.description="CI container for Scylla — testing, linting, security scans"
@@ -151,6 +152,13 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
+# The runtime environment is uv-managed; drop system pip so its vendored
+# dependency manifest (certifi/msgpack/setuptools/urllib3) is not shipped or
+# flagged by Trivy. ensurepip remains available for `python3 -m venv`.
+RUN rm -rf /usr/local/lib/python3.13/site-packages/pip \
+           /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13
+
 # Copy the uv binaries from the release-tarball stage, and the pre-installed
 # project virtualenv from the builder stage.
 COPY --from=uv /usr/local/bin/uv /usr/local/bin/uvx /usr/local/bin/
@@ -159,16 +167,16 @@ COPY --from=builder /opt/scylla-venv /opt/scylla-venv
 # Pinned security/test tools (keep in sync with .pre-commit-config.yaml and
 # the workflow pins — scripts/check_ci_version_sync.py asserts they agree):
 #   - gitleaks 8.30.1      (security-secrets-scan job)
-#   - nats-server v2.10.24  (integration-tests live broker)
+#   - nats-server v2.15.4  (integration-tests live broker)
 #   - check-jsonschema     (workflow schema gate; installed as a uv tool into
 #                           /opt/uv-tools with a /usr/local/bin shim)
 RUN curl -fsSL --retry 5 --retry-all-errors https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz \
     && echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum --check \
     && tar xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks \
     && rm /tmp/gitleaks.tar.gz \
-    && curl -fsSL --retry 5 --retry-all-errors https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-linux-amd64.tar.gz -o /tmp/nats.tar.gz \
-    && echo "ee6500f364e3a741b496ae0296c04f2a9d53bbaabac457104ac74596b4a59d85  /tmp/nats.tar.gz" | sha256sum --check \
-    && tar xzf /tmp/nats.tar.gz -C /usr/local/bin --strip-components=1 nats-server-v2.10.24-linux-amd64/nats-server \
+    && curl -fsSL --retry 5 --retry-all-errors https://github.com/nats-io/nats-server/releases/download/v2.15.4/nats-server-v2.15.4-linux-amd64.tar.gz -o /tmp/nats.tar.gz \
+    && echo "f18e89a0646174fef4eae3ba9f6e8bec96f277657f089f1c2e6b51d3f37b9d85  /tmp/nats.tar.gz" | sha256sum --check \
+    && tar xzf /tmp/nats.tar.gz -C /usr/local/bin --strip-components=1 nats-server-v2.15.4-linux-amd64/nats-server \
     && rm /tmp/nats.tar.gz \
     && uv tool install check-jsonschema \
     && chmod -R a+rX /opt/uv-tools

@@ -14,7 +14,7 @@
 # Python 3.13 aligns with pyproject.toml classifiers (3.13); requires-python = ">=3.13,<3.14"
 # NOTE: ci/Containerfile pins the same digest for python:3.13-slim.
 # If you update either digest, update both files together (see .github/workflows/digest-check.yml).
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS builder
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
 
 # Set build environment variables
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -101,7 +101,7 @@ FROM node:20-slim@sha256:1e85773c98c31d4fe5b545e4cb17379e617b348832fb3738b22a08f
 # ============================================================================
 # Pinned to SHA256 digest for reproducibility - prevents drift from upstream updates
 # Python 3.13 aligns with pyproject.toml classifiers (3.13); requires-python = ">=3.13,<3.14"
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Set labels for image metadata
 LABEL org.opencontainers.image.title="scylla-runner"
@@ -129,6 +129,12 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     git \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# The runtime uses the copied packages only; drop system pip so its vendored
+# dependency manifest is not shipped or flagged by Trivy.
+RUN rm -rf /usr/local/lib/python3.13/site-packages/pip \
+           /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13
 
 # Install Node.js (required for Claude Code CLI)
 # Copy from pinned node:20-slim stage — avoids curl|bash external dependency risk.
