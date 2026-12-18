@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "repository": "HomericIntelligence/Scylla",
+  "description": "Scylla Python sdist and wheel packaging for Linux x86-64",
+  "version": {
+    "tag_pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+    "sources": [
+      {
+        "type": "toml",
+        "path": "pyproject.toml",
+        "key": "project.version"
+      }
+    ]
+  },
+  "notes": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "name": "python-package",
+      "profile": "python",
+      "runner": "ubuntu-24.04",
+      "timeout_minutes": 20,
+      "python_version": "3.13",
+      "tools": [
+        "uv"
+      ],
+      "build": "uv build --out-dir dist",
+      "smoke": "set -euo pipefail; python3 -m venv /tmp/scylla-release-smoke; /tmp/scylla-release-smoke/bin/pip install --upgrade pip; /tmp/scylla-release-smoke/bin/pip install dist/*.whl; /tmp/scylla-release-smoke/bin/scylla --help >/dev/null; /tmp/scylla-release-smoke/bin/python -c \"import scylla; print('scylla', getattr(scylla, '__version__', 'imported'))\"",
+      "artifacts": [
+        "dist/*.whl",
+        "dist/*.tar.gz"
+      ],
+      "sbom": true,
+      "sbom_path": "src",
+      "publish": [
+        "github",
+        "pypi"
+      ]
+    }
+  ]
+}
