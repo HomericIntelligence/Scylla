@@ -11,6 +11,8 @@
 *.md
 docs/
 README*
+# Dockerfile copies README.md into the image; keep it in the build context.
+!README.md
 
 # Development files
 .env

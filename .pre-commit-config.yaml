@@ -247,7 +247,7 @@ repos:
 
   # Markdown linting
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.20.0
+    rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
         name: Markdown Lint
