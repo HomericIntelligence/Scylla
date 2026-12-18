@@ -3,7 +3,8 @@ name: Linux x86-64 Packaging Dry-Run
 # Scylla's tag publisher remains release.yml because the canonical `release`
 # gate (scripts/check_release_pipeline.py) enforces its OIDC/publishing shape.
 # This caller exercises the shared Proteus packaging contract on PR/main with
-# publish disabled, and validates .release/linux-x86.json.
+# publish disabled, and validates .release/linux-x86.json. The required
+# `release` gate stays in _required.yml so branch rules keep the same context.
 on:
   pull_request:
     branches: [main]
