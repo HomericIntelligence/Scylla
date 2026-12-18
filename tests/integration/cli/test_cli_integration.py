@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
+from scylla import __version__
 from scylla.cli.main import cli
 
 pytestmark = pytest.mark.integration
@@ -54,7 +55,7 @@ class TestEntryPoint:
         runner = CliRunner()
         result = runner.invoke(cli, ["--version"])
         assert result.exit_code == 0
-        assert "0.1.0" in result.output
+        assert __version__ in result.output
 
     def test_unknown_subcommand_exits_nonzero(self) -> None:
         """Invoking a non-existent subcommand exits != 0."""
