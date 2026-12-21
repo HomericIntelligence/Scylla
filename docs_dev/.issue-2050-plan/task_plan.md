@@ -16,6 +16,7 @@ Produce a concrete, repository-grounded implementation plan for enabling Scylla'
 ## Phases
 
 ### Phase 1: Requirements & Discovery
+
 **Status:** in_progress
 
 - [x] Extract issue requirements and constraints.
@@ -23,12 +24,14 @@ Produce a concrete, repository-grounded implementation plan for enabling Scylla'
 - [ ] Identify every required-check provider and special condition.
 
 ### Phase 2: Synthesis
+
 **Status:** pending
 
 - [ ] Decide exact workflow and ruleset changes.
 - [ ] Map each acceptance criterion to a runnable command.
 
 ### Phase 3: Delivery
+
 **Status:** pending
 
 - [ ] Produce the full markdown plan in the requested format.
@@ -59,4 +62,3 @@ Produce a concrete, repository-grounded implementation plan for enabling Scylla'
 | `docs_dev/.issue-2050-plan/task_plan.md` | created | 1 |
 | `docs_dev/.issue-2050-plan/findings.md` | created | 1 |
 | `docs_dev/.issue-2050-plan/progress.md` | created | 1 |
-

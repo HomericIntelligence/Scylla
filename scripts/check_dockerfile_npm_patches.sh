@@ -9,14 +9,16 @@
 set -euo pipefail
 
 DOCKERFILE="docker/Dockerfile"
-PACKAGES=(cross-spawn glob minimatch tar sigstore)
+PACKAGES=(@anthropic-ai/claude-code cross-spawn glob minimatch tar brace-expansion pacote sigstore)
 
 # Per-package semver range caps. Most packages track the registry's latest,
-# but some are capped by the image's runtime (e.g. sigstore 5.x requires
-# Node >= 22 while the image ships node:20). A capped package compares its
-# pin against the newest version matching the range instead of `latest`.
+# but some are held on a known-good major until an upgrade is validated
+# (sigstore stays on 4.x after the 4.1.1 certificate-verification fix; tar
+# stays on 7.x because tar 8.x breaks pacote's stream API). A capped package
+# compares its pin against the newest version in the range instead of `latest`.
 declare -A RANGE_CAP=(
     [sigstore]='^4'
+    [tar]='^7'
 )
 
 if ! command -v npm >/dev/null 2>&1; then

@@ -1,0 +1,33 @@
+name: Linux x86-64 Packaging Dry-Run
+
+# Scylla's tag publisher remains release.yml because the canonical `release`
+# gate (scripts/check_release_pipeline.py) enforces its OIDC/publishing shape.
+# This caller exercises the shared Proteus packaging contract on PR/main with
+# publish disabled, and validates .release/linux-x86.json. The required
+# `release` gate stays in _required.yml so branch rules keep the same context.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: linux-x86-package-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package-linux-x86:
+    name: package-linux-x86
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: HomericIntelligence/Proteus/.github/workflows/linux-x86-release.yml@5a8904c73b3ae75d90ab9a8d75fd7aeb33dba210  # Proteus 5a8904c
+    with:
+      tooling_ref: 5a8904c73b3ae75d90ab9a8d75fd7aeb33dba210
+      config_path: .release/linux-x86.json
+      publish: false
