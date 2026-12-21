@@ -12,10 +12,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 PATCH_SCRIPT = PROJECT_ROOT / "ci" / "patch_precommit_node_tar.py"
 CONTAINERFILE = PROJECT_ROOT / "ci" / "Containerfile"
-FIXED_TAR_VERSION = "7.5.22"
+FIXED_TAR_VERSION = "8.1.9"
 FIXED_TAR_SHA512 = (
-    "3053bf433bed00e9896e484e6824ef6c670537d2fd6fe26e9c8b03c1a2a58d239"
-    "d70b31e6b7349d64f54b33feb8dd7d25d3ab875fcdf792ed6e29e1838000778"
+    "3e5cacb396e85584718f3e8c24a5ac12f5dd0ac207a8885e63f13f66a6cd21bb"
+    "0f861d08048bdfba69d21f38de653ded355de4e7edfbf98479b06a058bd64806"
 )
 
 

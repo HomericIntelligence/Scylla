@@ -14,7 +14,7 @@
 # Python 3.13 aligns with pyproject.toml classifiers (3.13); requires-python = ">=3.13,<3.14"
 # NOTE: ci/Containerfile pins the same digest for python:3.13-slim.
 # If you update either digest, update both files together (see .github/workflows/digest-check.yml).
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS builder
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
 
 # Set build environment variables
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -90,18 +90,19 @@ RUN pip install --user --no-cache-dir --no-deps /opt/scylla/
 # ============================================================================
 # Node.js source stage — copy binaries without curl | bash installer
 # ============================================================================
-# Pinned to node:20-slim SHA256 for reproducibility.
+# Pinned to node:22-slim SHA256 for reproducibility.
 # Using multi-stage copy avoids the NodeSource curl|bash pattern which
 # introduces an external dependency and pipe-to-shell security risk.
-# Digest pinned 2026-03-26: node:20-slim (see #1591; may rotate — re-pin if CI breaks)
-FROM node:20-slim@sha256:1e85773c98c31d4fe5b545e4cb17379e617b348832fb3738b22a08f68dec30f3 AS node-source
+# Node 22 is the current LTS baseline (Node 20 is EOL); pacote 21.5.1 requires
+# Node >= 22.9. Digest pinned 2026-12-15 (see #1591; re-pin if CI breaks).
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS node-source
 
 # ============================================================================
 # Stage 2: Runtime - Minimal production image
 # ============================================================================
 # Pinned to SHA256 digest for reproducibility - prevents drift from upstream updates
 # Python 3.13 aligns with pyproject.toml classifiers (3.13); requires-python = ">=3.13,<3.14"
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Set labels for image metadata
 LABEL org.opencontainers.image.title="scylla-runner"
@@ -130,9 +131,15 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# The runtime uses the copied packages only; drop system pip so its vendored
+# dependency manifest is not shipped or flagged by Trivy.
+RUN rm -rf /usr/local/lib/python3.13/site-packages/pip \
+           /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
+           /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13
+
 # Install Node.js (required for Claude Code CLI)
-# Copy from pinned node:20-slim stage — avoids curl|bash external dependency risk.
-# node:20-slim ships /usr/local/bin/node and /usr/local/lib/node_modules/npm
+# Copy from pinned node:22-slim stage — avoids curl|bash external dependency risk.
+# node:22-slim ships /usr/local/bin/node and /usr/local/lib/node_modules/npm
 COPY --from=node-source /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-source /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -145,38 +152,47 @@ RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 #
 # CVE patches (npm audit fix --force is unreliable for global installs):
 #   CVE-2024-21538 (cross-spawn ReDoS)
+#   CVE-2026-137197/137198/137199 (cross-spawn command/argument injection;
+#   fixed 6.0.8/7.1.1)
 #   CVE-2025-64756 (glob command injection)
 #   CVE-2026-26996/27903/27904 (minimatch DoS)
-#   CVE-2026-23745/23950/24842/26960/29786/31802 (tar path traversal/overwrite)
-#   CVE-2026-55607 (claude-code git directory confusion; fixed 2.1.163)
-#   CVE-2026-59873/59874 (tar DoS; fixed 7.5.19)
-#   CVE-2026-73566 (tar DoS via crafted long-path archive; fixed 7.5.21 —
-#   this is why the pin moved to 7.5.22, and it also supersedes the
-#   59873/59874 fix above)
-#   CVE-2026-13149 (brace-expansion ReDoS; fixed 2.1.2)
+#   CVE-2026-13149 / CVE-2026-102276 / CVE-2026-102278 (brace-expansion ReDoS/DoS;
+#   fixed 2.1.2 / 2.1.6)
+#   CVE-2026-23745/23950/24842/26960/29786/31802 + CVE-2026-59873/59874/73566
+#   and the CVE-2026-140118..140252 wave (tar path traversal/DoS). tar stays on
+#   the latest 7.x (7.5.24) because tar 8.x breaks pacote's stream API; the
+#   remaining tar 7.x CVEs are documented in .trivyignore until npm/pacote
+#   support tar 8.
+#   CVE-2026-9496 (pacote DoS via crafted spec.rawSpec; fixed 21.5.1)
+#   CVE-2026-55607 / CVE-2026-86063 / CVE-2026-88968 (claude-code plugin exec
+#   and sandbox escape; fixed 2.1.163 / 2.1.179 / 2.1.251)
 #   CVE-2026-48815 (sigstore certificate verification bypass — npm bundled copy
-#   only; sigstore is pinned to 4.x because 5.x requires Node >= 22)
+#   only; sigstore is pinned to 4.1.1)
 #
 # MAINTENANCE: These npm patch versions are pinned manually because Dependabot
 # does not scan Dockerfile RUN lines. Update cadence and verification steps are
 # documented in docs/dev/dockerfile-npm-cve-patches.md. Run
 # `scripts/check_dockerfile_npm_patches.sh` to print currently-pinned versions
 # and check them against the npm registry for newer fix releases.
-RUN npm install -g @anthropic-ai/claude-code@2.1.163 \
+RUN npm install -g @anthropic-ai/claude-code@2.1.348 \
     # Patch claude-code's transitive deps
     && cd /usr/local/lib/node_modules/@anthropic-ai/claude-code \
-    && npm install cross-spawn@7.0.6 glob@11.1.0 minimatch@10.2.5 tar@7.5.22 brace-expansion@2.1.2 --save \
+    && npm install cross-spawn@7.1.1 glob@11.1.0 minimatch@10.2.5 tar@7.5.24 brace-expansion@2.1.6 --save \
     # Patch npm's own bundled copies — npm install inside npm's tree is unreliable,
     # so we install fixed versions globally then copy them over the vulnerable copies.
     # sigstore is npm-bundled only (not a claude-code dep), hence absent from the
     # --save line above; the global install nests its own @sigstore/* deps, which
     # the copy carries along so module resolution stays self-contained.
-    && npm install -g tar@7.5.22 cross-spawn@7.0.6 glob@11.1.0 minimatch@10.2.5 brace-expansion@2.1.2 sigstore@4.1.1 \
-    && for pkg in tar cross-spawn glob minimatch brace-expansion sigstore; do \
+    && npm install -g tar@7.5.24 cross-spawn@7.1.1 glob@11.1.0 minimatch@10.2.5 brace-expansion@2.1.6 sigstore@4.1.1 pacote@21.5.1 \
+    && for pkg in tar cross-spawn glob minimatch brace-expansion sigstore pacote; do \
          rm -rf /usr/local/lib/node_modules/npm/node_modules/$pkg \
          && cp -r /usr/local/lib/node_modules/$pkg /usr/local/lib/node_modules/npm/node_modules/$pkg; \
        done \
-    && npm uninstall -g tar cross-spawn glob minimatch brace-expansion sigstore \
+    # npm's @npmcli/metavuln-calculator nests pacote 20.0.1 (CVE-2026-9496);
+    # overlay the patched pacote copy there too.
+    && rm -rf /usr/local/lib/node_modules/npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote \
+    && cp -r /usr/local/lib/node_modules/pacote /usr/local/lib/node_modules/npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote \
+    && npm uninstall -g tar cross-spawn glob minimatch brace-expansion sigstore pacote \
     # Purge npm cache — contains auth tokens from registry handshake
     && npm cache clean --force \
     && rm -rf /root/.npm /home/scylla/.npm /tmp/npm-*

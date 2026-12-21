@@ -196,7 +196,7 @@ jobs:
 
       - name: Build CI image (podman)
         run: podman build -f ci/Containerfile -t scylla-ci:local .
-      # nats-server v2.10.24 is baked into the CI image (pinned,
+      # nats-server v2.15.4 is baked into the CI image (pinned,
       # sha256-checked in ci/Containerfile) — the integration fixtures spawn it
       # from PATH exactly as the native job did after its curl install step.
       - name: Integration tests (in container)
