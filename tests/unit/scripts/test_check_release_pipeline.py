@@ -57,6 +57,14 @@ jobs:
     steps:
       - uses: pypa/gh-action-pypi-publish@{VALID_RELEASE_SHA}
 
+  publish-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: echo "publish draft release"
+
   publish-testpypi:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
