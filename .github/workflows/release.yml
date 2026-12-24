@@ -272,6 +272,7 @@ jobs:
       - name: Upload assets to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
@@ -279,6 +280,7 @@ jobs:
       - name: Verify release asset readback
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name' | sort > /tmp/remote-assets.txt
