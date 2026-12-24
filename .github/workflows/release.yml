@@ -133,7 +133,8 @@ jobs:
         run: |
           gh release create "$TAG_NAME" \
             --title "$TAG_NAME" \
-            --generate-notes
+            --generate-notes \
+            --draft
 
   # ---------------------------------------------------------------------------
   # Build distribution artifacts (sdist + wheel)
@@ -291,3 +292,22 @@ jobs:
             exit 1
           fi
           echo "OK: all expected distributions and SHA256SUMS are attached"
+
+  # ---------------------------------------------------------------------------
+  # Publish the draft release after its assets are attached.
+  # GitHub rejects asset uploads to an already-published (immutable) release,
+  # so publication must happen only after attach-assets succeeds.
+  # ---------------------------------------------------------------------------
+  publish-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [release, build, attach-assets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "${GITHUB_REF_NAME}" --draft=false

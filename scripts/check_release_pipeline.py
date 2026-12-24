@@ -7,9 +7,9 @@ every PR / main push. Publishing itself remains tag-only in
 executable by asserting:
 
 1. ``release.yml`` triggers include ``on.push.tags: v*``.
-2. Every publishing/releasing job (``release``, ``build``, ``publish-pypi``)
-   is gated by the tag-push condition; ``publish-testpypi`` is gated on
-   ``workflow_dispatch`` — nothing can publish from a PR / main push.
+2. Every publishing/releasing job (``release``, ``build``, ``publish-pypi``,
+   ``publish-release``) is gated by the tag-push condition; ``publish-testpypi``
+   is gated on ``workflow_dispatch`` — nothing can publish from a PR / main push.
 3. The publish jobs declare ``permissions.id-token: write`` and the
    ``pypi`` / ``testpypi`` environments (OIDC Trusted Publishing contract).
 4. Every ``pypa/gh-action-pypi-publish`` usage is pinned to a full 40-hex SHA.
@@ -44,7 +44,7 @@ _SHA_PIN_RE = re.compile(r"^pypa/gh-action-pypi-publish@[0-9a-f]{40}$")
 # Exact tag-gate expression required on every publishing/releasing job.
 _TAG_GATE = "startsWith(github.ref, 'refs/tags/v')"
 
-_TAG_GATED_JOBS = ("release", "build", "publish-pypi")
+_TAG_GATED_JOBS = ("release", "build", "publish-pypi", "publish-release")
 
 _PUBLISH_ACTION_PREFIX = "pypa/gh-action-pypi-publish@"
 
@@ -154,9 +154,9 @@ def check_tag_trigger(workflow: dict[str, Any]) -> list[str]:
 def check_publish_gating(workflow: dict[str, Any]) -> list[str]:
     """Check that publishing/releasing jobs cannot run outside tag pushes.
 
-    ``release``, ``build``, and ``publish-pypi`` must be gated by the exact
-    tag-push condition; ``publish-testpypi`` must be gated on
-    ``workflow_dispatch``.
+    ``release``, ``build``, ``publish-pypi``, and ``publish-release`` must be
+    gated by the exact tag-push condition; ``publish-testpypi`` must be gated
+    on ``workflow_dispatch``.
 
     Args:
         workflow: Parsed workflow dictionary.
