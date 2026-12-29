@@ -574,3 +574,96 @@ jobs:
       - name: Run symlink check
         run: bash scripts/check-symlinks.sh
 
+  # ── 13. required-checks-gate ──────────────────────────────────────────────
+  # Fleet-standard aggregate over every non-informational validator in this
+  # workflow. The structural contract in tests/unit/ci/test_merge_queue_readiness.py
+  # requires every new job to be classified as either gating or informational.
+  required-checks-gate:
+    name: required-checks-gate
+    if: ${{ always() }}
+    needs:
+      - build
+      - deps-version-sync
+      - forbid-suppressions
+      - install
+      - integration-tests
+      - justfile-check
+      - lint
+      - markdownlint
+      - package
+      - release
+      - schema-validation
+      - security-dependency-scan
+      - security-secrets-scan
+      - symlink-check
+      - test
+      - unit-tests
+      - uv-lock-check
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Enforce required-check result policy
+        env:
+          NEEDS_JSON: ${{ toJson(needs) }}
+          EXPECTED_JOBS: '["build", "deps-version-sync", "forbid-suppressions", "install", "integration-tests", "justfile-check", "lint", "markdownlint", "package", "release", "schema-validation", "security-dependency-scan", "security-secrets-scan", "symlink-check", "test", "unit-tests", "uv-lock-check"]'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+
+          def reject(message: str) -> None:
+              print(f"required-checks-gate: {message}", file=sys.stderr)
+              raise SystemExit(1)
+
+
+          try:
+              needs = json.loads(os.environ["NEEDS_JSON"])
+              expected_jobs = json.loads(os.environ["EXPECTED_JOBS"])
+          except (KeyError, json.JSONDecodeError) as error:
+              reject(f"invalid gate input: {error}")
+
+          if not isinstance(needs, dict):
+              reject("needs must be an object")
+          if (
+              not isinstance(expected_jobs, list)
+              or not expected_jobs
+              or any(not isinstance(job_id, str) or not job_id for job_id in expected_jobs)
+              or len(expected_jobs) != len(set(expected_jobs))
+          ):
+              reject("expected jobs must be unique non-empty strings")
+
+          expected = set(expected_jobs)
+          actual = set(needs)
+          missing = sorted(expected - actual)
+          unexpected = sorted(actual - expected)
+          if missing or unexpected:
+              reject(
+                  "required-job census mismatch: "
+                  f"missing={missing!r}, unexpected={unexpected!r}"
+              )
+
+          unsuccessful: dict[str, str] = {}
+          for job_id in expected_jobs:
+              detail = needs[job_id]
+              result = detail.get("result") if isinstance(detail, dict) else None
+              if result != "success":
+                  unsuccessful[job_id] = (
+                      result
+                      if isinstance(result, str) and result
+                      else "missing-or-invalid"
+                  )
+
+          if unsuccessful:
+              reject(
+                  "required jobs not green: "
+                  f"{json.dumps(unsuccessful, sort_keys=True)}"
+              )
+
+          print(f"All {len(expected_jobs)} required jobs succeeded.")
+          PY
+

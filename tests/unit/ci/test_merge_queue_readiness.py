@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
@@ -19,6 +22,31 @@ _CONCURRENCY_GROUP = (
     "${{ github.event.pull_request.number || github.sha }}"
 )
 _CI_IMAGE_HELPER = "ci/patch_precommit_node_tar.py"
+_GATE_JOB_ID = "required-checks-gate"
+_INFORMATIONAL_JOB_IDS: frozenset[str] = frozenset()
+_FORBIDDEN_AGGREGATE_COMMANDS = (
+    "actions/checkout",
+    "actions/cache",
+    "artifact",
+    "ensurepip",
+    "install",
+    "pip install",
+    "uv sync",
+    "uv pip",
+    "poetry",
+    "npm ",
+    "yarn ",
+    "pnpm ",
+    "apt-get",
+    "curl",
+    "wget",
+    "requests",
+    "urllib",
+    "http://",
+    "https://",
+    "socket",
+    "secrets",
+)
 
 _REQUIRED_JOBS = {
     "lint": "lint",
@@ -34,6 +62,7 @@ _REQUIRED_JOBS = {
     "install": "install",
 }
 _REQUIRED_CONTEXTS = frozenset(_REQUIRED_JOBS.values())
+_EMITTED_CONTEXTS = _REQUIRED_CONTEXTS | {_GATE_JOB_ID}
 
 _CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 _CACHE = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
@@ -323,6 +352,36 @@ def _job_context(job_id: str, job: Any, *, workflow_name: str) -> str:
     return context
 
 
+def _green_gate_results(workflow: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return one successful result record for every job in the aggregate census."""
+    needs = workflow["jobs"][_GATE_JOB_ID]["needs"]
+    assert isinstance(needs, list)
+    return {job_id: {"result": "success", "outputs": {}} for job_id in needs}
+
+
+def _run_required_gate(
+    workflow: dict[str, Any],
+    results: object,
+    *,
+    serialized_results: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Execute the aggregate's real verdict step with controlled needs data."""
+    step = workflow["jobs"][_GATE_JOB_ID]["steps"][0]
+    assert isinstance(step, dict)
+    env = os.environ.copy()
+    env.update(
+        {name: str(value) for name, value in step.get("env", {}).items() if "${{" not in str(value)}
+    )
+    env["NEEDS_JSON"] = json.dumps(results) if serialized_results is None else serialized_results
+    return subprocess.run(
+        ["bash", "-c", str(step["run"])],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
 def _concurrency_key(
     *, workflow: str, event_name: str, pull_request_number: int | None, sha: str
 ) -> str:
@@ -566,12 +625,61 @@ def test_required_producer_has_pull_request_and_merge_group_parity() -> None:
                 f"{job_id} has an event/job condition that can suppress {expected_context!r}"
             )
             contexts.add(_job_context(job_id, job, workflow_name=_REQUIRED_WORKFLOW.name))
+        contexts.add(_GATE_JOB_ID)
         contexts_by_event[event_name] = contexts
 
     assert contexts_by_event == {
-        "pull_request": set(_REQUIRED_CONTEXTS),
-        "merge_group": set(_REQUIRED_CONTEXTS),
+        "pull_request": set(_EMITTED_CONTEXTS),
+        "merge_group": set(_EMITTED_CONTEXTS),
     }
+
+
+def test_required_checks_gate_is_single_fail_closed_aggregate() -> None:
+    """One explicit aggregate must fan in every non-informational job."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    jobs = workflow["jobs"]
+    gate_ids = [job_id for job_id in jobs if job_id == _GATE_JOB_ID]
+    gate_names = [
+        job_id
+        for job_id, job in jobs.items()
+        if isinstance(job, dict) and job.get("name") == _GATE_JOB_ID
+    ]
+    assert gate_ids == [_GATE_JOB_ID]
+    assert gate_names == [_GATE_JOB_ID]
+
+    gate = jobs[_GATE_JOB_ID]
+    assert gate["if"] == "${{ always() }}"
+    assert gate["permissions"] == {"contents": "read"}
+    assert int(gate["timeout-minutes"]) <= 5
+    assert set(gate) == {
+        "name",
+        "if",
+        "needs",
+        "permissions",
+        "runs-on",
+        "timeout-minutes",
+        "steps",
+    }
+
+    needs = gate["needs"]
+    assert isinstance(needs, list) and all(isinstance(job_id, str) for job_id in needs)
+    assert len(needs) == len(set(needs))
+    assert set(needs) == set(jobs) - {_GATE_JOB_ID} - _INFORMATIONAL_JOB_IDS
+    assert not (set(needs) & _INFORMATIONAL_JOB_IDS)
+
+    steps = gate["steps"]
+    assert isinstance(steps, list) and len(steps) == 1
+    step = steps[0]
+    assert isinstance(step, dict)
+    assert set(step) == {"name", "env", "run"}
+    assert set(step["env"]) == {"NEEDS_JSON", "EXPECTED_JOBS"}
+    assert step["env"]["NEEDS_JSON"] == "${{ toJson(needs) }}"
+    assert json.loads(step["env"]["EXPECTED_JOBS"]) == needs
+
+    run = str(step["run"])
+    assert 'json.loads(os.environ["NEEDS_JSON"])' in run
+    normalized_run = run.lower()
+    assert not any(forbidden in normalized_run for forbidden in _FORBIDDEN_AGGREGATE_COMMANDS)
 
 
 def test_required_jobs_execute_exact_validator_contracts() -> None:
@@ -631,10 +739,125 @@ def test_required_contract_oracle_rejects_false_green_mutations(
         _assert_required_job_contracts(workflow)
 
 
+def test_required_gate_accepts_all_success_as_only_green_result() -> None:
+    """The all-success census is the aggregate's sole successful verdict."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    result = _run_required_gate(workflow, _green_gate_results(workflow))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        "failure",
+        "cancelled",
+        "skipped",
+        "timed_out",
+        "neutral",
+        "unknown",
+        "SUCCESS",
+        "success ",
+        "",
+        None,
+    ],
+    ids=[
+        "failed",
+        "cancelled",
+        "skipped",
+        "timed-out",
+        "neutral",
+        "unknown",
+        "uppercase",
+        "trailing-space",
+        "empty",
+        "null",
+    ],
+)
+def test_required_gate_rejects_every_unsuccessful_result(result: str | None) -> None:
+    """No result other than the exact string ``success`` may turn the gate green."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    needs = _green_gate_results(workflow)
+    needs["lint"]["result"] = result
+
+    verdict = _run_required_gate(workflow, needs)
+
+    assert verdict.returncode != 0
+    assert "lint" in verdict.stdout + verdict.stderr
+
+
+def test_required_gate_rejects_missing_dependency_record() -> None:
+    """A required job absent from the serialized census cannot pass by omission."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    needs = _green_gate_results(workflow)
+    del needs["lint"]
+
+    verdict = _run_required_gate(workflow, needs)
+
+    assert verdict.returncode != 0
+    assert "lint" in verdict.stdout + verdict.stderr
+
+
+@pytest.mark.parametrize(
+    "detail",
+    [{}, {"result": None}, {"result": 1}],
+    ids=["missing-result", "null-result", "non-string-result"],
+)
+def test_required_gate_rejects_missing_or_invalid_result_field(
+    detail: dict[str, Any],
+) -> None:
+    """A malformed result record cannot become an implicit success."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    needs = _green_gate_results(workflow)
+    needs["lint"] = detail
+
+    verdict = _run_required_gate(workflow, needs)
+
+    assert verdict.returncode != 0
+    assert "lint" in verdict.stdout + verdict.stderr
+    assert "missing-or-invalid" in verdict.stdout + verdict.stderr
+
+
+def test_required_gate_rejects_unexpected_dependency_record() -> None:
+    """An unexpected dependency cannot expand the aggregate's required-job census."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    needs = _green_gate_results(workflow)
+    needs["unexpected-job"] = {"result": "success", "outputs": {}}
+
+    verdict = _run_required_gate(workflow, needs)
+
+    assert verdict.returncode != 0
+    assert "unexpected-job" in verdict.stdout + verdict.stderr
+
+
+@pytest.mark.parametrize(
+    ("serialized_results", "expected_message"),
+    [
+        ("{not-json", "invalid gate input"),
+        ("[]", "needs must be an object"),
+        ("null", "needs must be an object"),
+    ],
+)
+def test_required_gate_rejects_malformed_needs_payload(
+    serialized_results: str,
+    expected_message: str,
+) -> None:
+    """Malformed ``toJson(needs)`` input fails closed instead of producing success."""
+    workflow = _load_workflow(_REQUIRED_WORKFLOW)
+    verdict = _run_required_gate(
+        workflow,
+        {},
+        serialized_results=serialized_results,
+    )
+
+    assert verdict.returncode != 0
+    assert expected_message in verdict.stdout + verdict.stderr
+
+
 def test_live_required_contexts_have_one_owner_across_all_workflow_suffixes() -> None:
     """No .yml or .yaml workflow may duplicate a ruleset-required context."""
     owners_by_event: dict[str, dict[str, list[tuple[str, str]]]] = {
-        event_name: {context: [] for context in _REQUIRED_CONTEXTS}
+        event_name: {context: [] for context in _EMITTED_CONTEXTS}
         for event_name in ("pull_request", "merge_group")
     }
 
@@ -651,6 +874,7 @@ def test_live_required_contexts_have_one_owner_across_all_workflow_suffixes() ->
     expected_owners = {
         context: [("_required.yml", job_id)] for job_id, context in _REQUIRED_JOBS.items()
     }
+    expected_owners[_GATE_JOB_ID] = [("_required.yml", _GATE_JOB_ID)]
     assert owners_by_event == {
         "pull_request": expected_owners,
         "merge_group": expected_owners,
