@@ -168,6 +168,8 @@ RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 #   and sandbox escape; fixed 2.1.163 / 2.1.179 / 2.1.251)
 #   CVE-2026-48815 (sigstore certificate verification bypass — npm bundled copy
 #   only; sigstore is pinned to 4.1.1)
+#   CVE-2026-93750 (http-cache-semantics information disclosure via improper
+#   Vary header wildcard validation — fixed 4.3.0; npm bundled copy only)
 #
 # MAINTENANCE: These npm patch versions are pinned manually because Dependabot
 # does not scan Dockerfile RUN lines. Update cadence and verification steps are
@@ -183,8 +185,8 @@ RUN npm install -g @anthropic-ai/claude-code@2.1.348 \
     # sigstore is npm-bundled only (not a claude-code dep), hence absent from the
     # --save line above; the global install nests its own @sigstore/* deps, which
     # the copy carries along so module resolution stays self-contained.
-    && npm install -g tar@7.5.24 cross-spawn@7.1.1 glob@11.1.0 minimatch@10.2.5 brace-expansion@2.1.6 sigstore@4.1.1 pacote@21.5.1 \
-    && for pkg in tar cross-spawn glob minimatch brace-expansion sigstore pacote; do \
+    && npm install -g tar@7.5.24 cross-spawn@7.1.1 glob@11.1.0 minimatch@10.2.5 brace-expansion@2.1.6 sigstore@4.1.1 pacote@21.5.1 http-cache-semantics@4.3.0 \
+    && for pkg in tar cross-spawn glob minimatch brace-expansion sigstore pacote http-cache-semantics; do \
          rm -rf /usr/local/lib/node_modules/npm/node_modules/$pkg \
          && cp -r /usr/local/lib/node_modules/$pkg /usr/local/lib/node_modules/npm/node_modules/$pkg; \
        done \
@@ -192,7 +194,7 @@ RUN npm install -g @anthropic-ai/claude-code@2.1.348 \
     # overlay the patched pacote copy there too.
     && rm -rf /usr/local/lib/node_modules/npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote \
     && cp -r /usr/local/lib/node_modules/pacote /usr/local/lib/node_modules/npm/node_modules/@npmcli/metavuln-calculator/node_modules/pacote \
-    && npm uninstall -g tar cross-spawn glob minimatch brace-expansion sigstore pacote \
+    && npm uninstall -g tar cross-spawn glob minimatch brace-expansion sigstore pacote http-cache-semantics \
     # Purge npm cache — contains auth tokens from registry handshake
     && npm cache clean --force \
     && rm -rf /root/.npm /home/scylla/.npm /tmp/npm-*

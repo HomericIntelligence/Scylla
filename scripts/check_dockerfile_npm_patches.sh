@@ -9,7 +9,7 @@
 set -euo pipefail
 
 DOCKERFILE="docker/Dockerfile"
-PACKAGES=(@anthropic-ai/claude-code cross-spawn glob minimatch tar brace-expansion pacote sigstore)
+PACKAGES=(@anthropic-ai/claude-code cross-spawn glob minimatch tar brace-expansion pacote sigstore http-cache-semantics)
 
 # Per-package semver range caps. Most packages track the registry's latest,
 # but some are held on a known-good major until an upgrade is validated
