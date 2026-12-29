@@ -104,7 +104,7 @@ def test_to_resultset_rejects_empty_results() -> None:
 
 def test_from_openeval_requires_scylla_metadata() -> None:
     """Generic results cannot invent metrics absent from EvalPort."""
-    with pytest.raises(ValueError, match="metadata.scylla"):
+    with pytest.raises(ValueError, match=r"metadata\.scylla"):
         from_openeval(
             {
                 "test_case_id": "test-001",
@@ -117,5 +117,66 @@ def test_from_openeval_requires_scylla_metadata() -> None:
                         "passed": True,
                     }
                 ],
+            }
+        )
+
+
+def test_from_openeval_requires_composite_grader() -> None:
+    """Results without the composite grader cannot be imported."""
+    with pytest.raises(ValueError, match="gr_composite"):
+        from_openeval(
+            {
+                "test_case_id": "test-001",
+                "passed": True,
+                "grader_results": [],
+                "metadata": {
+                    "scylla": {
+                        "impl_rate": 0.5,
+                        "cost_of_pass": 1.0,
+                        "letter_grade": "B",
+                    }
+                },
+            }
+        )
+
+
+def test_from_openeval_requires_passed_flag() -> None:
+    """Results without the passed flag cannot be imported."""
+    with pytest.raises(ValueError, match="passed"):
+        from_openeval(
+            {
+                "grader_results": [
+                    {
+                        "grader_id": "gr_composite",
+                        "type": "custom",
+                        "score": 0.5,
+                    }
+                ],
+                "metadata": {
+                    "scylla": {
+                        "impl_rate": 0.5,
+                        "cost_of_pass": 1.0,
+                        "letter_grade": "B",
+                    }
+                },
+            }
+        )
+
+
+def test_from_openeval_requires_scylla_metric_fields() -> None:
+    """Partial Scylla metadata cannot be imported with fabricated metrics."""
+    with pytest.raises(ValueError, match=r"metadata\.scylla"):
+        from_openeval(
+            {
+                "test_case_id": "test-001",
+                "passed": True,
+                "grader_results": [
+                    {
+                        "grader_id": "gr_composite",
+                        "type": "custom",
+                        "score": 0.5,
+                    }
+                ],
+                "metadata": {"scylla": {"impl_rate": 0.5}},
             }
         )

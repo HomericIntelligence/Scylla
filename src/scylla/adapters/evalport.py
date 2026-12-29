@@ -15,7 +15,7 @@ from scylla.metrics.grading import GradingResult
 EVALPORT_VERSION = "1.0.0"
 COMPOSITE_GRADER_ID = "gr_composite"
 
-__all__ = ["to_openeval", "from_openeval", "to_resultset"]
+__all__ = ["from_openeval", "to_openeval", "to_resultset"]
 
 
 def to_openeval(
@@ -67,29 +67,43 @@ def from_openeval(result: Mapping[str, Any]) -> GradingResult:
     reconstructed from the portable EvalPort fields.
 
     Raises:
-        ValueError: If the composite grader is missing or Scylla metadata is
-            not an object.
+        ValueError: If the ``passed`` flag is missing, the composite grader or
+            its score is missing, or the ``metadata.scylla`` mapping is
+            missing or omits a required scalar field.
 
     """
+    try:
+        passed = result["passed"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("EvalPort result must contain passed") from exc
+
     try:
         grader = next(
             grader
             for grader in result["grader_results"]
             if grader["grader_id"] == COMPOSITE_GRADER_ID
         )
-    except (KeyError, StopIteration, TypeError) as exc:
+        score = float(grader["score"])
+    except (KeyError, StopIteration, TypeError, ValueError) as exc:
         raise ValueError(f"EvalPort result must contain {COMPOSITE_GRADER_ID}") from exc
 
     scylla_metadata = result.get("metadata", {}).get("scylla")
     if not isinstance(scylla_metadata, Mapping):
         raise ValueError("EvalPort result must contain metadata.scylla")
 
+    try:
+        impl_rate = float(scylla_metadata["impl_rate"])
+        cost_of_pass = float(scylla_metadata["cost_of_pass"])
+        letter_grade = str(scylla_metadata["letter_grade"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("EvalPort result must contain metadata.scylla fields") from exc
+
     return GradingResult(
-        pass_rate=1.0 if result["passed"] else 0.0,
-        impl_rate=float(scylla_metadata["impl_rate"]),
-        cost_of_pass=float(scylla_metadata["cost_of_pass"]),
-        composite_score=float(grader["score"]),
-        letter_grade=str(scylla_metadata["letter_grade"]),
+        pass_rate=1.0 if passed else 0.0,
+        impl_rate=impl_rate,
+        cost_of_pass=cost_of_pass,
+        composite_score=score,
+        letter_grade=letter_grade,
     )
 
 
