@@ -455,16 +455,17 @@ wheels = [
 
 [[package]]
 name = "homericintelligence-hephaestus"
-version = "0.9.9"
+version = "0.10.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "jinja2" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b9/e2/70324c1d249c5fb671475b257c18c4e744cba7fe2f88d259ee0f67af8a1e/homericintelligence_hephaestus-0.9.9.tar.gz", hash = "sha256:8a71ade7f69e7f724274d67e928bea8409e4b0cfb261c38abe28bff5f886d8da", size = 586747, upload-time = "2026-07-04T06:02:24.268Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/ac/a761f3afc64fd3425478e7b8215359007de84db42456545037e9f8dcde1f/homericintelligence_hephaestus-0.10.7.tar.gz", hash = "sha256:4eac737f18d8c3b5ca47f1e2edcdc5dd717a83f97bcd53c15b2bdcfef1549aff", size = 1252409, upload-time = "2026-09-09T22:41:10.423Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/55/e4/65bd233453b1835b56bba2f1b7fe323c66116e61cbe53d3b6ae39ea04a2f/homericintelligence_hephaestus-0.9.9-py3-none-any.whl", hash = "sha256:4c92c14bd3e2f3f06bae16e50d3b73081e16a2c3c2fa82c8fc354f8ddc338938", size = 699544, upload-time = "2026-07-04T06:02:22.549Z" },
+    { url = "https://files.pythonhosted.org/packages/02/dd/529c0ea04ad313d9af34e4fe50fb68d0332132d528f5561c02f20b7449c4/homericintelligence_hephaestus-0.10.7-py3-none-any.whl", hash = "sha256:a7f913bdef9eedf127bbab99925dcedfc82fd1980087f7db0dee5f447faf1efc", size = 1476914, upload-time = "2026-09-09T22:41:08.773Z" },
 ]
 
 [[package]]
@@ -1589,7 +1590,7 @@ requires-dist = [
     { name = "altair", marker = "extra == 'analysis'", specifier = ">=6.2.2,<7" },
     { name = "click", specifier = ">=8.4.2,<9" },
     { name = "defusedxml", marker = "extra == 'dev'", specifier = ">=0.7.1,<1" },
-    { name = "homericintelligence-hephaestus", specifier = ">=0.9.9,<0.10" },
+    { name = "homericintelligence-hephaestus", specifier = ">=0.10.1,<0.11" },
     { name = "httpx", specifier = ">=0.28.1,<1" },
     { name = "jsonschema", specifier = ">=4.26.0,<5" },
     { name = "krippendorff", marker = "extra == 'analysis'", specifier = ">=0.8.2,<1" },
