@@ -19,6 +19,27 @@ from scripts.bump_version import (
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def isolated_git_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Isolate git commands from the caller's global/system git configuration.
+
+    Temporary repositories must not inherit mutable caller settings such as
+    ``tag.gpgSign``, signing keys, or configured editors (issue #2104).
+    ``GIT_CONFIG_GLOBAL`` is pointed at an empty file so the caller's
+    ``~/.gitconfig`` (and any ``GIT_CONFIG_GLOBAL`` it exports) is ignored,
+    ``GIT_CONFIG_NOSYSTEM`` skips ``/etc/gitconfig``, and editor variables are
+    removed so nothing interactive can be triggered. Returns the path of the
+    empty isolated config file so tests can inspect or extend it.
+    """
+    empty_config = tmp_path / "isolated-gitconfig"
+    empty_config.write_text("")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty_config))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for var in ("EDITOR", "VISUAL", "GIT_EDITOR"):
+        monkeypatch.delenv(var, raising=False)
+    return empty_config
+
+
 def write_pyproject(directory: Path, version: str) -> Path:
     """Write a minimal pyproject.toml with the given version."""
     content = textwrap.dedent(f"""\
@@ -37,7 +58,12 @@ def setup_repo(root: Path, version: str) -> None:
 
 
 def init_git_repo(root: Path) -> None:
-    """Initialize a minimal git repo so git tag commands succeed."""
+    """Initialize a minimal git repo so git tag commands succeed.
+
+    Repository-local config is set explicitly so the repo defines the tag and
+    commit signing behavior it tests rather than inheriting it from the
+    caller's global git configuration (issue #2104).
+    """
     subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
     subprocess.run(
         ["git", "config", "user.email", "test@example.com"],
@@ -47,6 +73,20 @@ def init_git_repo(root: Path) -> None:
     )
     subprocess.run(
         ["git", "config", "user.name", "Test"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+    # Explicitly pin tag/commit behavior so inherited signing settings (e.g.
+    # a caller-global tag.gpgSign=true) cannot leak into these repos.
+    subprocess.run(
+        ["git", "config", "tag.gpgSign", "false"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "commit.gpgSign", "false"],
         cwd=root,
         check=True,
         capture_output=True,
@@ -237,6 +277,44 @@ class TestCreateGitTag:
         create_git_tag("2.0.0", tmp_path, verbose=True)
         captured = capsys.readouterr()
         assert "v2.0.0" in captured.out
+
+    def test_unaffected_by_global_gpg_sign(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Tag creation must work when the caller globally signs tags (issue #2104).
+
+        Simulates a caller whose global git config sets ``tag.gpgSign=true``
+        and whose environment has no editor. Without isolation, ``git tag``
+        would try to produce an editable signed-tag message and fail with
+        "Terminal is dumb, but EDITOR unset".
+        """
+        caller_home = tmp_path / "caller-home"
+        caller_home.mkdir()
+        (caller_home / ".gitconfig").write_text("[tag]\n\tgpgSign = true\n")
+        monkeypatch.setenv("HOME", str(caller_home))
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(caller_home / ".config"))
+        # Re-assert the hostile caller environment on top of the fixture:
+        # global tag signing enabled, no editor available.
+        monkeypatch.delenv("EDITOR", raising=False)
+        monkeypatch.delenv("VISUAL", raising=False)
+        monkeypatch.delenv("GIT_EDITOR", raising=False)
+        init_git_repo(tmp_path)
+        result = create_git_tag("3.0.0", tmp_path)
+        assert result == 0
+        tags = (
+            subprocess.run(
+                ["git", "tag"],
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            .stdout.strip()
+            .splitlines()
+        )
+        assert "v3.0.0" in tags
 
 
 # ---------------------------------------------------------------------------
