@@ -68,8 +68,8 @@ class TestScanFileDetectsViolations:
         findings = scan_file(md, tmp_path)
         assert any(f.rule == "no-verify-in-commit" for f in findings)
 
-    def test_detects_squash_merge_strategy(self, tmp_path: Path) -> None:
-        """Should flag gh pr merge that uses --squash."""
+    def test_detects_auto_squash_merge_strategy(self, tmp_path: Path) -> None:
+        """Should flag gh pr merge --auto --squash (auto-merge is forbidden)."""
         md = make_md(
             tmp_path,
             "bad.md",
@@ -77,7 +77,7 @@ class TestScanFileDetectsViolations:
             # Doc
 
             ```bash
-            gh pr merge --squash
+            gh pr merge --auto --squash
             ```
             """,
         )
@@ -177,14 +177,13 @@ class TestScanFilePassesCleanExamples:
         )
         assert scan_file(md, tmp_path) == []
 
-    def test_passes_squash_merge_strategy(self, tmp_path: Path) -> None:
-        """Gh pr merge --auto --squash (the mandated idiom) should produce no findings.
+    def test_passes_manual_squash_merge_strategy(self, tmp_path: Path) -> None:
+        """Gh pr merge --squash (manual squash, no auto) should produce no findings.
 
-        This repo is squash-only (rebase merges disabled per CLAUDE.md); the
-        doc-policy scanner treats ``--auto --squash`` as the compliant
-        auto-merge form. (Was previously an ``--auto --rebase`` "clean" case,
-        which the scanner now correctly flags — see
-        ``test_detects_rebase_merge_strategy``.)
+        As of hephaestus 0.10.1, the mandated merge idiom is manual ``--squash``
+        without ``--auto`` (native auto-merge is forbidden to queue agents).
+        ``--auto --squash`` is now a violation; see
+        ``test_detects_auto_squash_merge_strategy``.
         """
         md = make_md(
             tmp_path,
@@ -193,14 +192,14 @@ class TestScanFilePassesCleanExamples:
             # Doc
 
             ```bash
-            gh pr merge --auto --squash
+            gh pr merge --squash
             ```
             """,
         )
         assert scan_file(md, tmp_path) == []
 
-    def test_passes_squash_merge_strategy_with_pr_number(self, tmp_path: Path) -> None:
-        """Gh pr merge with PR number and --auto --squash should produce no findings."""
+    def test_passes_manual_squash_merge_strategy_with_pr_number(self, tmp_path: Path) -> None:
+        """Gh pr merge with PR number and manual --squash should produce no findings."""
         md = make_md(
             tmp_path,
             "good.md",
@@ -208,7 +207,7 @@ class TestScanFilePassesCleanExamples:
             # Doc
 
             ```bash
-            gh pr merge 42 --auto --squash
+            gh pr merge 42 --squash
             ```
             """,
         )
@@ -370,7 +369,7 @@ class TestScanRepositoryExclusions:
         [
             "docs/arxiv",
             "tests/claude-code",
-            ".pixi",
+            ".venv",
             "build",
             "node_modules",
         ],
